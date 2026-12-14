@@ -1,0 +1,6 @@
+{
+  "name": "Kurokawa Protocol",
+  "description": "Third-person 3D anime survival RPG with PUBG-style shooting, skeletal animations, hospital escape, city exploration, acid rain, and boss combat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

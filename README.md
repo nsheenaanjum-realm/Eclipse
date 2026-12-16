@@ -6,9 +6,10 @@
 </p>
 
 <p align="center">
-  <img src=""C:\Users\msame\OneDrive\Pictures\Screenshots\Screenshot 2026-12-16 192413.png"" alt="ECLIPSE Logo" width="650"/>
+  <img src="Screenshot%202026-12-16%20192413.png"
+       alt="ECLIPSE: THE AWAKENING"
+       width="650"/>
 </p>
-
 <p align="center">
   <img src="https://img.shields.io/badge/Game-3D%20Survival-111827?style=for-the-badge"/>
   <img src="https://img.shields.io/badge/Platform-PC-blue?style=for-the-badge"/>

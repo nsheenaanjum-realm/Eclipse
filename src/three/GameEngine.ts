@@ -140,6 +140,13 @@ const _desiredCamPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 const _muzzleWorld = new THREE.Vector3();
 const _aimTarget = new THREE.Vector3();
+const _camOrigin = new THREE.Vector3();
+const _camRayDir = new THREE.Vector3();
+const _baseDir = new THREE.Vector3();
+const _perpU = new THREE.Vector3();
+const _perpV = new THREE.Vector3();
+const _headWorld = new THREE.Vector3();
+const _worldUp = new THREE.Vector3(0, 1, 0);
 const _ndc = new THREE.Vector2(0, 0);
 const _projVec = new THREE.Vector3();
 
@@ -198,6 +205,7 @@ export class GameEngine {
   private weather = { isAcidSurge: false, timer: 18, acidTick: 0 };
   private lightningTimer = 6.5;
   private ambientRumbleTimer = 15.0;
+  private muzzleFlashTimer = 0;
 
   // Entities
   private lootItems: LootItem[] = [];
@@ -817,18 +825,23 @@ export class GameEngine {
     this.scene.add(rig.root);
 
     const bodyHitbox = new THREE.Mesh(
-      new THREE.CapsuleGeometry(isBoss ? 0.44 : 0.28, isBoss ? 1.15 : 0.85, 4, 8),
-      new THREE.MeshBasicMaterial({ visible: false })
+      new THREE.CapsuleGeometry(0.35, 0.78, 4, 8),
+      new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
     );
-    bodyHitbox.position.y = isBoss ? 1.25 : 0.85;
+    bodyHitbox.position.y = 0.78;
     rig.root.add(bodyHitbox);
 
     const headHitbox = new THREE.Mesh(
-      new THREE.SphereGeometry(isBoss ? 0.32 : 0.20, 8, 8),
-      new THREE.MeshBasicMaterial({ visible: false })
+      new THREE.SphereGeometry(0.22, 10, 10),
+      new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })
     );
-    headHitbox.position.y = isBoss ? 2.32 : 1.56;
-    rig.root.add(headHitbox);
+    if (rig.headBone) {
+      headHitbox.position.set(0, 0.11, 0);
+      rig.headBone.add(headHitbox);
+    } else {
+      headHitbox.position.set(0, 1.72, 0);
+      rig.root.add(headHitbox);
+    }
 
     const barFrame = new THREE.Mesh(
       new THREE.PlaneGeometry(1.10, 0.135),
@@ -848,7 +861,7 @@ export class GameEngine {
     );
     barFill.position.z = 0.006;
     const barGroup = new THREE.Group();
-    barGroup.position.set(0, isBoss ? 2.95 : 2.02, 0);
+    barGroup.position.set(0, isBoss ? 2.15 : 2.02, 0);
     barGroup.add(barFrame, barBg, barFill);
     barGroup.visible = !isBoss;
     rig.root.add(barGroup);
@@ -1090,6 +1103,8 @@ export class GameEngine {
       }
       this.mouseDownLeft = false;
       this.mouseDownRight = false;
+      this.touchFiring = false;
+      this.keys = {};
     } else if (this.started && !this.gameOver && !this.cutsceneActive) {
       this.requestPointerLock();
     }
@@ -1116,7 +1131,12 @@ export class GameEngine {
     const w = this.weapons[slotIndex];
     if (!w || !w.unlocked) return;
     if (this.player.reloading > 0) this.player.reloading = 0;
+    this.muzzleFlashTimer = 0;
+    this.player.shootTimer = Math.min(this.player.shootTimer, 0.12);
     this.player.activeSlot = slotIndex;
+    if (this.player.weaponMesh?.userData.muzzleFlash) {
+      this.player.weaponMesh.userData.muzzleFlash.visible = false;
+    }
     if (this.player.weaponMesh && this.player.weaponMesh.parent) {
       this.player.weaponMesh.parent.remove(this.player.weaponMesh);
     }
@@ -1374,14 +1394,27 @@ export class GameEngine {
     }
     if (e.code === 'KeyE' && !e.repeat) this.tryInteract();
     if (e.code === 'KeyR' && !e.repeat) this.startReload();
+    if (e.code === 'KeyQ' && !e.repeat) this.triggerCyanBurst();
+    if (e.code.startsWith('Digit') && !e.repeat) {
+      const idx = Number(e.code.slice(5)) - 1;
+      if (idx >= 0 && idx < this.weapons.length) this.equipWeapon(idx);
+    }
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
     this.keys[e.code] = false;
   };
 
+  private onWindowBlur = () => {
+    this.keys = {};
+    this.mouseDownLeft = false;
+    this.mouseDownRight = false;
+    this.touchFiring = false;
+  };
+
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.pointerLocked || this.paused || this.gameOver || this.cutsceneActive) return;
+    const isLocked = this.pointerLocked || document.pointerLockElement === this.renderer.domElement;
+    if (!isLocked || this.paused || this.gameOver || this.cutsceneActive) return;
     const sens = this.isAimingActive() ? 0.0014 : 0.0022;
     this.camState.yaw -= e.movementX * sens;
     this.camState.pitch = THREE.MathUtils.clamp(this.camState.pitch + e.movementY * sens, -0.42, 0.85);
@@ -1443,6 +1476,7 @@ export class GameEngine {
   private bindEvents(): void {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
@@ -1559,13 +1593,17 @@ export class GameEngine {
     const lvlBonus = 1 + (this.player.level - 1) * 0.1;
     const critMult = isHead ? (this.player.level >= 4 ? 2.0 : 1.8) : 1.0;
     const finalDmg = Math.round(dmg * lvlBonus * critMult);
-    enemy.hp -= finalDmg;
+    enemy.hp = Math.max(0, enemy.hp - finalDmg);
     enemy.alerted = true;
     enemy.staggerCd = enemy.type === 'boss' ? 0.12 : 0.28;
     enemy.windupTimer = 0;
     enemy.scanGlowTimer = Math.max(enemy.scanGlowTimer, 0.20);
     enemy.rig.setScanGlow?.(1.9);
     enemy.anim.play('hit', 0.05, true);
+
+    const hpRatio = enemy.hp / enemy.maxHp;
+    enemy.barFill.scale.x = Math.max(0.001, hpRatio);
+    enemy.barFill.position.x = -0.50 * (1 - hpRatio);
 
     // Physical Knockback away from Ren
     _v1.copy(enemy.pos).sub(this.player.pos);
@@ -1576,6 +1614,7 @@ export class GameEngine {
       enemy.pos.addScaledVector(_v1, kbDist);
       enemy.pos.y = this.resolveWorldCollisions(enemy.pos, enemy.type === 'boss' ? 0.55 : 0.34, 1.75);
     }
+    enemy.rig.root.updateMatrixWorld(true);
 
     _projVec.copy(hitPoint).project(this.camera);
     if (_projVec.z <= 1) {
@@ -1591,7 +1630,13 @@ export class GameEngine {
     if (enemy.hp <= 0) {
       enemy.hp = 0;
       enemy.alive = false;
+      enemy.staggerCd = 0;
+      enemy.windupTimer = 0;
+      enemy.attackCd = 0;
+      enemy.scanGlowTimer = 0;
       enemy.barGroup.visible = false;
+      enemy.bodyHitbox.visible = false;
+      enemy.headHitbox.visible = false;
       enemy.rig.setScanGlow?.(0);
       enemy.anim.play('death', 0.12, true);
       this.player.kills++;
@@ -1610,27 +1655,73 @@ export class GameEngine {
         );
       }
     }
+    this.emitHudSnapshot();
   }
 
-  private findAimAssistEnemy(origin: THREE.Vector3, dir: THREE.Vector3): EnemyEntity | null {
+  private collectLiveTargets(): THREE.Object3D[] {
+    const targets: THREE.Object3D[] = [...this.worldData.shootables];
+    for (const e of this.enemies) {
+      if (e.alive) targets.push(e.headHitbox, e.bodyHitbox);
+    }
+    return targets;
+  }
+
+  private isShotBlockedByWorld(point: THREE.Vector3): THREE.Vector3 | null {
+    _v3.set(this.player.pos.x, this.player.pos.y + 1.44, this.player.pos.z);
+    const dist = _v3.distanceTo(point);
+    if (dist <= 2.2) return null;
+    _v2.copy(point).sub(_v3).divideScalar(dist);
+    this.raycaster.set(_v3, _v2);
+    this.raycaster.far = dist - 0.35;
+    const blocks = this.raycaster.intersectObjects(this.worldData.shootables, false);
+    this.raycaster.far = Infinity;
+    if (blocks.length === 0) return null;
+
+    const mDist = _muzzleWorld.distanceTo(point);
+    if (mDist > 0.3) {
+      _v2.copy(point).sub(_muzzleWorld).divideScalar(mDist);
+      this.raycaster.set(_muzzleWorld, _v2);
+      this.raycaster.far = mDist - 0.35;
+      const mBlocks = this.raycaster.intersectObjects(this.worldData.shootables, false);
+      this.raycaster.far = Infinity;
+      if (mBlocks.length === 0) return null;
+    }
+    return blocks[0].point.clone();
+  }
+
+  private findAimAssistEnemy(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    minWorldDist: number,
+    outTarget: THREE.Vector3
+  ): EnemyEntity | null {
     let bestEnemy: EnemyEntity | null = null;
     let bestDot = 0.974; // ~13 degree soft aim-assist cone for comfortable gunplay
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      _v2.copy(e.pos);
-      _v2.y += e.type === 'boss' ? 1.85 : 1.25;
-      const dist = _v2.distanceTo(origin);
-      if (dist > 22 || dist < 0.8) continue;
-      _v3.copy(_v2).sub(origin).normalize();
-      const dot = _v3.dot(dir);
-      if (dot > bestDot) {
-        this.raycaster.set(origin, _v3);
-        this.raycaster.far = dist - 0.3;
-        const wallBlocks = this.raycaster.intersectObjects(this.worldData.shootables, false);
-        this.raycaster.far = Infinity;
-        if (wallBlocks.length === 0) {
-          bestDot = dot;
-          bestEnemy = e;
+      e.headHitbox.getWorldPosition(_headWorld);
+      const chestY = e.type === 'boss' ? 1.55 : 1.15;
+      const candidates: [number, number, number][] = [
+        [e.pos.x, e.pos.y + chestY, e.pos.z],
+        [_headWorld.x, _headWorld.y, _headWorld.z]
+      ];
+      for (const [cx, cy, cz] of candidates) {
+        _v2.set(cx, cy, cz);
+        const dist = _v2.distanceTo(origin);
+        if (dist > 32 || dist < 0.6) continue;
+        _v3.copy(_v2).sub(origin).divideScalar(dist);
+        const dot = _v3.dot(dir);
+        if (dot > bestDot) {
+          this.raycaster.set(origin, _v3);
+          this.raycaster.far = dist - 0.35;
+          const wallBlocks = this.raycaster.intersectObjects(this.worldData.shootables, false);
+          this.raycaster.far = Infinity;
+          const blocked = wallBlocks.some(h => h.distance >= minWorldDist);
+          if (!blocked) {
+            bestDot = dot;
+            bestEnemy = e;
+            outTarget.copy(_v2);
+          }
         }
       }
     }
@@ -1709,40 +1800,34 @@ export class GameEngine {
     this.player.combatStanceTimer = 3.6;
     this.sfx.gunshot(w.id);
 
-    if (this.player.weaponMesh?.userData.muzzleFlash) {
-      const mf = this.player.weaponMesh.userData.muzzleFlash;
-      mf.visible = true;
-      mf.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      mf.getWorldPosition(_muzzleWorld);
-      window.setTimeout(() => {
-        if (!this.disposed) mf.visible = false;
-      }, 55);
-    } else {
-      _muzzleWorld.copy(this.player.pos).add(_v1.set(0, 1.4, 0));
+    this.camera.updateMatrixWorld(true);
+    for (const e of this.enemies) {
+      if (e.alive) e.rig.root.updateMatrixWorld(true);
     }
-
-    this.renAnim.play('shoot', 0.04, true);
 
     this.raycaster.setFromCamera(_ndc, this.camera);
-    const targets: THREE.Object3D[] = [...this.worldData.shootables];
-    for (const e of this.enemies) {
-      if (e.alive) targets.push(e.headHitbox, e.bodyHitbox);
-    }
-    const camHits = this.raycaster.intersectObjects(targets, false);
-    const directEnemyHit = camHits.length > 0 && Boolean(camHits[0].object.userData.enemy);
+    _camOrigin.copy(this.raycaster.ray.origin);
+    _camRayDir.copy(this.raycaster.ray.direction).normalize();
+    const minValidCamDist = Math.max(0.25, _camOrigin.distanceTo(this.player.pos) - 0.85);
 
-    if (directEnemyHit) {
-      _aimTarget.copy(camHits[0].point);
+    const initialTargets = this.collectLiveTargets();
+    const camHits = this.raycaster.intersectObjects(initialTargets, false);
+    const primaryHit = camHits.find(h =>
+      h.object.userData.enemy ? h.distance >= 0.15 : h.distance >= minValidCamDist
+    );
+    const directEnemyHit = Boolean(primaryHit && primaryHit.object.userData.enemy);
+
+    let assistEnemy: EnemyEntity | null = null;
+    if (primaryHit && directEnemyHit) {
+      _aimTarget.copy(primaryHit.point);
     } else {
-      // Automatic close/medium range aim-assistance inside crosshair cone
-      const assistEnemy = this.findAimAssistEnemy(this.raycaster.ray.origin, this.raycaster.ray.direction);
-      if (assistEnemy) {
-        _aimTarget.copy(assistEnemy.pos);
-        _aimTarget.y += assistEnemy.type === 'boss' ? 1.85 : 1.3;
-      } else if (camHits.length > 0) {
-        _aimTarget.copy(camHits[0].point);
-      } else {
-        _aimTarget.copy(this.raycaster.ray.origin).addScaledVector(this.raycaster.ray.direction, 120);
+      assistEnemy = this.findAimAssistEnemy(_camOrigin, _camRayDir, minValidCamDist, _aimTarget);
+      if (!assistEnemy) {
+        if (primaryHit) {
+          _aimTarget.copy(primaryHit.point);
+        } else {
+          _aimTarget.copy(_camOrigin).addScaledVector(_camRayDir, w.range + minValidCamDist);
+        }
       }
     }
 
@@ -1752,37 +1837,74 @@ export class GameEngine {
       this.renRig.root.rotation.y = Math.atan2(aimDx, aimDz);
     }
 
+    this.renAnim.play('shoot', 0.04, true);
+    this.renAnim.update(0);
+    this.renRig.root.updateMatrixWorld(true);
+
+    if (this.player.weaponMesh?.userData.muzzleFlash) {
+      const mf = this.player.weaponMesh.userData.muzzleFlash;
+      mf.visible = true;
+      mf.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      this.muzzleFlashTimer = 0.055;
+      mf.getWorldPosition(_muzzleWorld);
+    } else {
+      _muzzleWorld.copy(this.player.pos).add(_v1.set(0, 1.4, 0));
+    }
+
     const baseSpread =
       (this.isAimingActive() ? w.adsSpread : w.spread) *
       (this.player.level >= 4 ? 0.82 : 1.0);
 
-    for (let p = 0; p < w.pellets; p++) {
-      _v1.copy(_aimTarget).sub(_muzzleWorld).normalize();
-      _v1.x += (Math.random() - 0.5) * baseSpread * 2;
-      _v1.y += (Math.random() - 0.5) * baseSpread * 2;
-      _v1.z += (Math.random() - 0.5) * baseSpread * 2;
-      _v1.normalize();
+    _baseDir.copy(_aimTarget).sub(_camOrigin).normalize();
+    if (Math.abs(_baseDir.y) > 0.98) {
+      _perpU.set(1, 0, 0);
+    } else {
+      _perpU.crossVectors(_baseDir, _worldUp).normalize();
+    }
+    _perpV.crossVectors(_perpU, _baseDir).normalize();
 
-      this.raycaster.set(_muzzleWorld, _v1);
-      this.raycaster.far = w.range;
-      const hits = this.raycaster.intersectObjects(targets, false);
+    for (let p = 0; p < w.pellets; p++) {
+      const effectiveSpread = p === 0 && (directEnemyHit || Boolean(assistEnemy)) ? 0 : baseSpread;
+      _v1.copy(_baseDir);
+      if (effectiveSpread > 0) {
+        const angle = Math.random() * Math.PI * 2;
+        const rad = Math.sqrt(Math.random()) * effectiveSpread;
+        _v1.addScaledVector(_perpU, Math.cos(angle) * rad);
+        _v1.addScaledVector(_perpV, Math.sin(angle) * rad);
+        _v1.normalize();
+      }
+
+      const liveTargets = this.collectLiveTargets();
+      this.raycaster.set(_camOrigin, _v1);
+      this.raycaster.far = w.range + minValidCamDist;
+      const pelletHits = this.raycaster.intersectObjects(liveTargets, false);
       this.raycaster.far = Infinity;
 
-      if (hits.length > 0) {
-        const hit = hits[0];
-        this.spawnTracer(_muzzleWorld, hit.point);
+      const hit = pelletHits.find(h =>
+        h.object.userData.enemy ? h.distance >= 0.15 : h.distance >= minValidCamDist
+      );
+
+      if (hit) {
         if (hit.object.userData.enemy) {
-          this.damageEnemy(
-            hit.object.userData.enemy as EnemyEntity,
-            w.dmg,
-            hit.point,
-            Boolean(hit.object.userData.isHead)
-          );
+          const blockedPoint = this.isShotBlockedByWorld(hit.point);
+          if (blockedPoint) {
+            this.spawnTracer(_muzzleWorld, blockedPoint);
+            this.spawnHitParticles(blockedPoint, 0xffd275);
+          } else {
+            this.spawnTracer(_muzzleWorld, hit.point);
+            this.damageEnemy(
+              hit.object.userData.enemy as EnemyEntity,
+              w.dmg,
+              hit.point,
+              Boolean(hit.object.userData.isHead)
+            );
+          }
         } else {
+          this.spawnTracer(_muzzleWorld, hit.point);
           this.spawnHitParticles(hit.point, 0xffd275);
         }
       } else {
-        _v2.copy(_muzzleWorld).addScaledVector(_v1, w.range);
+        _v2.copy(_camOrigin).addScaledVector(_v1, w.range + minValidCamDist);
         this.spawnTracer(_muzzleWorld, _v2);
       }
     }
@@ -1806,6 +1928,7 @@ export class GameEngine {
     this.player.reloadTotal = this.player.reloading;
     this.renAnim.play('reload', 0.1, true);
     this.sfx.reload();
+    this.emitHudSnapshot();
   }
 
   private startDodge(): void {
@@ -1936,12 +2059,19 @@ export class GameEngine {
       }
     }
     if (this.story.stage >= 3 && this.player.pos.distanceTo(_v1.set(-42, 0, -38)) < 3.6) {
-      best = { kind: 'extract', obj: null, label: 'Activate Extraction Beacon' };
+      best = {
+        kind: 'extract',
+        obj: null,
+        label: this.story.bossDefeated
+          ? 'Activate Extraction Beacon'
+          : 'Extraction Locked — Defeat Subject Zero First'
+      };
     }
     return best;
   }
 
   private checkStoryProgressionAfterAid(): void {
+    if (this.story.stage === 0) return;
     const supplyReady = this.player.medSupplies + this.player.bandages + this.player.cleanWater >= 4;
     if (this.story.stage === 1 && (supplyReady || this.player.rescuedCount >= 1)) {
       this.advanceStory(2);
@@ -2045,6 +2175,7 @@ export class GameEngine {
       if (this.story.stage === 0) {
         const hasSupplies = this.player.medSupplies + this.player.bandages + this.player.cleanWater >= 4;
         this.advanceStory(hasSupplies ? 2 : 1);
+        this.checkStoryProgressionAfterAid();
         this.cb.onDialogue(
           'INTEL SYSTEM',
           'Hospital cleared. Streets are eerie and abandoned—search for clean water, bandages, and survivors needing rescue or escort.',
@@ -2072,6 +2203,7 @@ export class GameEngine {
             this.cb.onDialogue('REN', s.renReply, 3.8);
           }
         }, 2800);
+        this.checkStoryProgressionAfterAid();
         this.emitHudSnapshot();
         return;
       }
@@ -2179,6 +2311,10 @@ export class GameEngine {
   private finishGame(victory: boolean): void {
     if (this.gameOver) return;
     this.gameOver = true;
+    this.mouseDownLeft = false;
+    this.mouseDownRight = false;
+    this.touchFiring = false;
+    this.keys = {};
     this.sfx.setRainVolume(0);
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock();
@@ -2205,43 +2341,20 @@ export class GameEngine {
   // =========================================================================
   // GAME LOOP
   // =========================================================================
-  private afterDraw(cb: () => void): void {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (!sync) {
-      this.frameId = window.setTimeout(cb, 80);
-      return;
-    }
-    gl.flush();
-    const poll = () => {
-      if (this.disposed) return;
-      const state = gl.getSyncParameter(sync, gl.SYNC_STATUS);
-      if (state === gl.UNSIGNALED) {
-        this.frameId = window.setTimeout(poll, 5);
-      } else {
-        gl.deleteSync(sync);
-        this.frameId = window.setTimeout(cb, 80);
-      }
-    };
-    this.frameId = window.setTimeout(poll, 5);
-  }
-
   private startLoop(): void {
     const tick = () => {
       if (this.disposed) return;
       this.stepFrame();
       this.renderer.render(this.scene, this.camera);
       if (this.isSoftwareGl) {
-        this.afterDraw(tick);
+        this.frameId = window.setTimeout(() => {
+          if (!this.disposed) this.frameId = requestAnimationFrame(tick);
+        }, 32);
       } else {
         this.frameId = requestAnimationFrame(tick);
       }
     };
-    if (this.isSoftwareGl) {
-      this.frameId = window.setTimeout(tick, 16);
-    } else {
-      this.frameId = requestAnimationFrame(tick);
-    }
+    this.frameId = requestAnimationFrame(tick);
   }
 
   private stepFrame(): void {
@@ -2357,6 +2470,12 @@ export class GameEngine {
     this.rainGeo.attributes.position.needsUpdate = true;
 
     // 2. Player Timers, Ability Cooldowns & Reload
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - dt);
+      if (this.muzzleFlashTimer <= 0 && this.player.weaponMesh?.userData.muzzleFlash) {
+        this.player.weaponMesh.userData.muzzleFlash.visible = false;
+      }
+    }
     if (this.player.shootTimer > 0) this.player.shootTimer -= dt;
     if (this.player.meleeTimer > 0) this.player.meleeTimer -= dt;
     if (this.player.landingTimer > 0) this.player.landingTimer -= dt;
@@ -2368,11 +2487,13 @@ export class GameEngine {
     if (this.player.reloading > 0) {
       this.player.reloading -= dt;
       if (this.player.reloading <= 0) {
+        this.player.reloading = 0;
         const w = this.weapons[this.player.activeSlot];
         const need = w.mag - this.player.magAmmo[w.id];
         const take = Math.min(need, this.player.ammoReserve[w.id]);
         this.player.magAmmo[w.id] += take;
         this.player.ammoReserve[w.id] -= take;
+        this.emitHudSnapshot();
       }
     }
     if ((this.mouseDownLeft || this.touchFiring) && this.weapons[this.player.activeSlot].auto) {
@@ -2606,15 +2727,16 @@ export class GameEngine {
         e.scanGlowTimer -= dt;
         if (e.scanGlowTimer <= 0) e.rig.setScanGlow?.(0);
       }
-      if (e.staggerCd > 0) {
-        e.staggerCd -= dt;
-        continue;
-      }
 
       e.barGroup.lookAt(this.camera.position);
       const hpRatio = e.hp / e.maxHp;
       e.barFill.scale.x = Math.max(0.001, hpRatio);
       e.barFill.position.x = -0.50 * (1 - hpRatio);
+
+      if (e.staggerCd > 0) {
+        e.staggerCd -= dt;
+        continue;
+      }
 
       _v1.copy(this.player.pos).sub(e.pos);
       const flatDist = Math.hypot(_v1.x, _v1.z);
@@ -2682,6 +2804,8 @@ export class GameEngine {
       }
       if (pr.life <= 0) {
         this.scene.remove(pr.mesh);
+        pr.mesh.geometry.dispose();
+        (pr.mesh.material as THREE.Material).dispose();
         this.projectiles.splice(i, 1);
       }
     }
@@ -2700,6 +2824,8 @@ export class GameEngine {
       p.mesh.position.addScaledVector(p.vel, dt);
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        (p.mesh.material as THREE.Material).dispose();
         this.particles.splice(i, 1);
       }
     }
@@ -2939,7 +3065,7 @@ export class GameEngine {
       activePerks: this.getActivePerks(),
       abilities: { ...this.player.abilities },
       modelStatus: this.modelStatus,
-      pointerLocked: this.pointerLocked,
+      pointerLocked: this.pointerLocked || document.pointerLockElement === this.renderer.domElement,
       cutsceneActive: this.cutsceneActive,
       cutsceneTitleCard: this.cutscenePhase === 'title',
       cutscenePhase: this.cutscenePhase
@@ -2953,6 +3079,7 @@ export class GameEngine {
 
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onWindowBlur);
     window.removeEventListener('mousemove', this.onMouseMove);
     window.removeEventListener('mousedown', this.onMouseDown);
     window.removeEventListener('mouseup', this.onMouseUp);

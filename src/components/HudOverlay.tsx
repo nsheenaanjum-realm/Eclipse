@@ -127,11 +127,8 @@ const SIMPLE_KEYBINDS = [
 
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia?.('(pointer: coarse)').matches ||
-    window.innerWidth < 900 ||
-    navigator.maxTouchPoints > 0
-  );
+  const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return isCoarse || (window.innerWidth < 900 && navigator.maxTouchPoints > 0);
 }
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
@@ -305,6 +302,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     .map((wp, index) => ({ wp, index }))
     .filter(item => item.wp.unlocked);
   const activeWeapon = hud.weapons[hud.activeSlot];
+  const activeMag = activeWeapon ? (activeWeapon.melee ? Infinity : hud.magAmmo[activeWeapon.id]) : 0;
+  const activeReserve = activeWeapon ? (activeWeapon.melee ? Infinity : hud.ammoReserve[activeWeapon.id]) : 0;
+  const activeWeaponStatus = !activeWeapon
+    ? ''
+    : activeWeapon.melee
+      ? 'MELEE'
+      : hud.isReloading
+        ? 'RELOADING'
+        : activeMag <= 0 && activeReserve <= 0
+          ? 'EMPTY'
+          : activeMag <= 0
+            ? 'RELOAD'
+            : activeWeapon.auto
+              ? 'AUTO'
+              : 'SEMI';
   const canReload =
     Boolean(activeWeapon && !activeWeapon.melee && !hud.isReloading) &&
     hud.magAmmo[activeWeapon.id] < activeWeapon.mag &&
@@ -633,7 +645,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       {/* Reload Bar */}
       {hud.isReloading && (
-        <div className="absolute top-[55%] left-1/2 -translate-x-1/2 w-36 text-center z-20">
+        <div className="absolute top-[62%] left-1/2 -translate-x-1/2 w-40 rounded-md bg-[#08101d]/90 border border-amber-400/40 px-3 py-1.5 text-center z-20">
           <div className="text-[11px] font-semibold text-amber-300 mb-1">Reloading...</div>
           <div className="w-full h-1.5 bg-white/15 rounded overflow-hidden">
             <div
@@ -683,7 +695,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   : 'border-white/15 bg-[#070d18]/85 text-slate-400 cursor-not-allowed'
               }`}
             >
-              <span className="font-display font-bold text-white">Cyan Burst</span>
+              <span className="font-display font-bold text-white">Cyan Burst (Q)</span>
               <span className={burstReady ? 'text-cyan-300 font-semibold' : 'text-amber-300'}>
                 {burstReady ? 'Ready' : `${Math.ceil(hud.abilities.q)}s`}
               </span>
@@ -715,23 +727,57 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         )}
 
+        {/* Active Weapon Status Readout */}
+        {activeWeapon && (
+          <div className="flex items-center gap-2.5 rounded-md bg-[#08101e]/92 border border-white/20 px-3 py-1 text-[11px] font-mono-num shadow-lg">
+            <span className="font-display font-bold text-white tracking-wide">
+              {activeWeapon.name}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wider ${
+                activeWeaponStatus === 'EMPTY' || activeWeaponStatus === 'RELOAD'
+                  ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40'
+                  : activeWeaponStatus === 'RELOADING'
+                    ? 'bg-amber-500/25 text-amber-300 border border-amber-400/40'
+                    : 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/35'
+              }`}
+            >
+              {activeWeaponStatus}
+            </span>
+            <span className="font-bold text-amber-300">
+              {activeWeapon.melee ? '∞' : `${activeMag} / ${activeReserve}`}
+            </span>
+          </div>
+        )}
+
         {/* Clickable Weapon Selector */}
         <div className="flex items-end gap-1.5 overflow-x-auto max-w-full pb-0.5">
           {unlockedWeapons.map(({ wp, index }) => {
             const isActive = index === hud.activeSlot;
-            const mag = wp.melee ? '∞' : hud.magAmmo[wp.id];
-            const reserve = wp.melee ? 'Melee' : hud.ammoReserve[wp.id];
+            const magNum = wp.melee ? 1 : hud.magAmmo[wp.id];
+            const resNum = wp.melee ? 1 : hud.ammoReserve[wp.id];
+            const mag = wp.melee ? '∞' : magNum;
+            const reserve = wp.melee ? 'Melee' : resNum;
+            const isOutOfMag = !wp.melee && magNum <= 0;
+            const isOutTotal = !wp.melee && magNum <= 0 && resNum <= 0;
             return (
               <button
                 key={wp.id}
                 type="button"
                 onClick={() => onSelectSlot(index)}
-                className={`pointer-events-auto min-h-[48px] min-w-[76px] flex flex-col items-center justify-center rounded-md border px-2.5 py-1.5 transition-all cursor-pointer shrink-0 ${
+                className={`relative pointer-events-auto min-h-[48px] min-w-[76px] flex flex-col items-center justify-center rounded-md border px-2.5 py-1.5 transition-all cursor-pointer shrink-0 ${
                   isActive
-                    ? 'border-amber-400 bg-[#0d1829]/95 text-white shadow-[0_0_16px_rgba(251,191,36,0.28)]'
-                    : 'border-white/25 bg-[#080f1c]/90 text-slate-300 hover:border-cyan-400/60'
+                    ? isOutOfMag
+                      ? 'border-rose-400 bg-[#1a0d14]/95 text-white shadow-[0_0_16px_rgba(244,63,94,0.28)]'
+                      : 'border-amber-400 bg-[#0d1829]/95 text-white shadow-[0_0_16px_rgba(251,191,36,0.28)]'
+                    : isOutTotal
+                      ? 'border-rose-500/35 bg-[#120b12]/88 text-slate-400 hover:border-rose-400/60'
+                      : 'border-white/25 bg-[#080f1c]/90 text-slate-300 hover:border-cyan-400/60'
                 }`}
               >
+                <span className="absolute top-0.5 left-1 text-[9px] font-mono-num text-slate-400">
+                  {index + 1}
+                </span>
                 <div className={isActive ? 'text-white' : 'text-slate-300'}>
                   <WeaponIconSvg id={wp.id} />
                 </div>
@@ -739,7 +785,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   {wp.name.split(' ')[0]}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-1 font-mono-num text-[10px] leading-none">
-                  <span className={isActive ? 'font-bold text-amber-300' : 'font-semibold'}>
+                  <span
+                    className={
+                      isOutOfMag
+                        ? 'font-bold text-rose-400'
+                        : isActive
+                          ? 'font-bold text-amber-300'
+                          : 'font-semibold'
+                    }
+                  >
                     {mag}
                   </span>
                   <span className="text-slate-400">/ {reserve}</span>

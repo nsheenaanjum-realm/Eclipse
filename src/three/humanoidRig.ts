@@ -1779,7 +1779,7 @@ export class CharacterAnimator {
       next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
       prev.crossFadeTo(next, fade, true);
     } else {
-      next.reset().play();
+      next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
     }
     this.current = name;
   }

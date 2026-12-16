@@ -1,49 +1,69 @@
-# 🌑 ECLIPSE: THE AWAKENING
+# Walden
 
-**A cinematic 3D survival action RPG.**
+A third-person action game in the browser, built with [three.js](https://threejs.org) and Vite.
 
-ECLIPSE: THE AWAKENING is an anime-inspired 3D survival game following Ren, a young protagonist whose life changes after a mysterious awakening.
+A hooded swordswoman explores a ruined valley at sunset: a large open world with meadows of grass and red flowers, maple
+trees, waterfalls, cliffs, an aqueduct and a castle on the ridge. A forest wraith roams the meadow ahead. Get close and it
+hunts you down.
 
-As the world moves toward catastrophe, Ren must uncover the power of the mysterious System, fight dangerous enemies, rescue survivors, and make difficult decisions to protect humanity.
+## Features
 
-## 🎮 Game Features
+- **Combat**: summon or dismiss the katana, slash combos, dash slashes, dodge-roll with invulnerability
+  frames, jump, sprint. Health bars for both sides, a heavy 4.6 m monster with claw and hook attacks, a death dissolve, and respawn.
+- **Character**: a rigged Tripo model with spring-bone cloth. Each coat panel, the scarf and the hanging pieces swing
+  with inertia, flare out from the legs and keep clear of them.
+- **Open world**:
+  - quadtree terrain streamed from a worker;
+  - GPU grass and flower fields in LOD rings, with cheap far rings so the meadow reaches the horizon;
+  - leaf-card maple canopies, water and waterfalls;
+  - Blender-built stone kits with distance LODs.
+- **Look**:
+  - cascaded sun shadows, half-resolution SSAO, SMAA and subtle bloom;
+  - sun shafts, height fog and a colour grade that keeps the characters distinct from the world.
+- **Audio**: generative cinematic ambient music and procedural sound effects, all WebAudio with no audio files.
 
-- **3D Gameplay:** Immersive environments and third-person exploration.
-- **Story-Driven Experience:** A cinematic storyline with quests and missions.
-- **Combat System:** Real-time combat with melee and ranged weapons.
-- **Survival:** Explore dangerous environments and overcome challenges.
-- **Rescue Missions:** Help survivors and protect innocent people.
-- **RPG System:** An evolving system with objectives and progression.
-- **Dynamic World:** Experience a changing world as the story unfolds.
+## Controls
 
-## 🧑 Main Character
-
-**Ren** — A young survivor whose mysterious awakening gives him the ability to face the coming catastrophe.
-
-## 🕹️ Controls
-
-| Key | Action |
+| | |
 |---|---|
-| WASD | Movement |
-| Space | Jump |
-| Shift | Run |
-| Left Mouse Button | Attack / Shoot |
-| E | Interact |
-| Esc | Pause / Skip intro (where supported) |
+| W A S D | move |
+| Shift | run (hold to sprint) |
+| Space | jump |
+| C | dodge roll |
+| E | draw / sheathe the katana |
+| Left click | slash combo |
+| Right click | dash slash |
+| Mouse, wheel | look, zoom (click to capture the mouse) |
+| M | music on / off |
+| R | rise again after defeat |
+| F1 | show the controls in game |
 
-*Controls and features may change during development.*
+## Run it
 
-## 🚧 Development Status
+```bash
+cd game
+npm install
+npm run dev        # http://127.0.0.1:5299
+npm run build      # static build in game/dist
+```
 
-ECLIPSE is currently under development. Gameplay systems, environments, combat, missions, and story elements are being developed and improved.
+Every push to `main` builds the game and deploys it to GitHub Pages (`.github/workflows/pages.yml`).
 
-## 🎯 Vision
+## Layout
 
-To create an immersive, story-rich survival experience where every decision matters and humanity's future depends on the player.
+```
+game/                 the game (Vite project)
+  src/                main.js (loop, post-processing, UI), player, monster, camera, spring cloth, sfx, music
+  src/world2/         open world: layout, terrain, vegetation, foliage, props, water, sky, shadows
+  public/models/      ninja.glb, monster.glb, world2/*.glb (asset kits + LODs)
+  public/tex/w2/      terrain / bark / stone textures, grass and flower cards, sky
+  scripts/            headless (puppeteer) screenshot and test tools for development
+scripts/              Blender pipelines that produce the assets above
+build_ha.sh           rigged base character (Tripo export) -> rig + skin weights
+build_sg.sh           segmented character model on that rig + cloth chains -> game/public/models/ninja.glb
+build_monster.sh      monster FBX -> game/public/models/monster.glb
+```
 
----
-
-**Project:** ECLIPSE: THE AWAKENING  
-**Genre:** 3D Survival / Action RPG  
-**Platform:** Web Browser  
-**Status:** In Development
+The asset pipelines run in headless Blender 5.2, with numpy and scipy installed in a local `.venv`. The source models
+(Tripo exports) and animation packs (Universal Animation Library, Ready Player Me) are not part of this repository. Only
+the built game assets are committed.

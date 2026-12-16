@@ -47,38 +47,33 @@ Explore dangerous environments, confront hostile enemies, survive unexpected thr
 </p>
 
 ---
-
 ## 📸 Game Screenshots
 
-### 01 — The World of ECLIPSE
 <p align="center">
-  <img src=""C:\Users\msame\OneDrive\Pictures\Screenshots\Screenshot 2026-12-16 192734.png"" alt="ECLIPSE Game Environment" width="850"/>
+  <img src="Screenshot%202026-12-16%20192401.png" width="85%" alt="ECLIPSE Screenshot 1"/>
 </p>
 
-*Explore the world and experience the atmosphere of a survival environment.*
-
-### 02 — Meet Ren
 <p align="center">
-  <img src=""C:\Users\msame\OneDrive\Pictures\Screenshots\Screenshot 2026-12-16 192932.png"" alt="Main Character Ren" width="700"/>
+  <img src="Screenshot%202026-12-16%20192413.png" width="85%" alt="ECLIPSE Screenshot 2"/>
 </p>
 
-*Play as Ren, the survivor at the centre of the story.*
-
-### 03 — Combat & Enemy Encounters
 <p align="center">
-  <img src=""C:\Users\msame\OneDrive\Pictures\Screenshots\Screenshot 2026-12-16 193050.png"" alt="ECLIPSE Combat Gameplay" width="850"/>
+  <img src="Screenshot%202026-12-16%20192734.png" width="85%" alt="ECLIPSE Screenshot 3"/>
 </p>
 
-*Face hostile enemies and fight to survive.*
-
-### 04 — Gameplay Interface
 <p align="center">
-  <img src=""C:\Users\msame\OneDrive\Pictures\Screenshots\Screenshot 2026-12-16 193217.png"" alt="ECLIPSE Gameplay Interface" width="850"/>
+  <img src="Screenshot%202026-12-16%20192932.png" width="85%" alt="ECLIPSE Screenshot 4"/>
 </p>
 
-*An interactive gameplay experience with player controls and survival-focused mechanics.*
+<p align="center">
+  <img src="Screenshot%202026-12-16%20193050.png" width="85%" alt="ECLIPSE Screenshot 5"/>
+</p>
 
----
+<p align="center">
+  <img src="Screenshot%202026-12-16%20193217.png" width="85%" alt="ECLIPSE Screenshot 6"/>
+</p>
+
+**Every screenshot captures a part of the ECLIPSE experience — from its world and characters to its gameplay.**
 
 ## ✨ Key Features
 

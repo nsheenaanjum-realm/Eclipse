@@ -35,11 +35,11 @@ Explore dangerous environments, confront hostile enemies, survive unexpected thr
 
 ---
 
-## 🎬 Gameplay Video
+## 🎬 Gameplay Demo Video
 
 <p align="center">
   <a href="https://drive.google.com/file/d/1TOEpUwC_c0HvFrLFt6-Cy-59qjlM4Imq/view?usp=sharing">
-    <img src=""C:\Users\msame\OneDrive\Pictures\Screenshots\Screenshot 2026-12-16 192401.png"" alt="Watch ECLIPSE Gameplay Demo" width="700"/>
+   
   </a>
 </p>
 

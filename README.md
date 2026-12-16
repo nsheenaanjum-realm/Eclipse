@@ -35,7 +35,7 @@ Explore dangerous environments, confront hostile enemies, survive unexpected thr
 
 ---
 
-## 🎬 Gameplay Trailer
+## 🎬 Gameplay Video
 
 <p align="center">
   <a href="https://drive.google.com/file/d/1TOEpUwC_c0HvFrLFt6-Cy-59qjlM4Imq/view?usp=sharing">
